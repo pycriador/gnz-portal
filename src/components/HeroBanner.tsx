@@ -70,7 +70,7 @@ export function HeroBanner({
             </span>
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/40 border border-white/10 text-xs font-semibold text-slate-200 backdrop-blur-xs">
               <Scale className="h-3.5 w-3.5 text-brand-craft" />
-              Pesagem Justa por Grama/Kg
+              Compra por Peso (KG) ou Unidade
             </span>
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/40 border border-white/10 text-xs font-semibold text-slate-200 backdrop-blur-xs">
               <Truck className="h-3.5 w-3.5 text-brand-light" />

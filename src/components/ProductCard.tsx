@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Clock, Minus, Package, Plus, Scale, Tag } from 'lucide-react'
 import type { PortalCartItem, PortalProduct } from '../types/portal.types'
 import {
+  canPortalProductSellByUnit,
   formatCurrency,
   formatProductWeight,
   formatPromoShortDate,
@@ -25,6 +26,7 @@ export function ProductCard({
   primaryColor,
 }: ProductCardProps) {
   const isKg = isWeighedProduct(product)
+  const unitEquiv = canPortalProductSellByUnit(product)
   const inCart = Boolean(cartItem)
   const {
     effectivePrice,
@@ -141,7 +143,11 @@ export function ProductCard({
                 </div>
                 {isKg && (
                   <span className="text-[10px] font-medium text-slate-400 hidden sm:inline">
-                    Aprox. 250g
+                    {unitEquiv.enabled
+                      ? `≈ ${formatCurrency(
+                          Number((unitEquiv.avgUnitWeightKg * effectivePrice).toFixed(2))
+                        )}/un`
+                      : `Aprox. ${formatProductWeight(0.25)}`}
                   </span>
                 )}
               </div>
@@ -159,7 +165,11 @@ export function ProductCard({
 
               {isKg && (
                 <span className="text-[10px] font-medium text-slate-400 hidden sm:inline">
-                  Aprox. 250g
+                  {unitEquiv.enabled
+                    ? `≈ ${formatCurrency(
+                        Number((unitEquiv.avgUnitWeightKg * effectivePrice).toFixed(2))
+                      )}/un`
+                    : `Aprox. ${formatProductWeight(0.25)}`}
                 </span>
               )}
             </div>
@@ -181,9 +191,13 @@ export function ProductCard({
                 type="button"
                 onClick={() => isKg && onAdd(product)}
                 className="text-xs font-black text-brand-primary dark:text-brand-light px-1 truncate hover:underline"
-                title={isKg ? 'Clique para ajustar o peso exato' : undefined}
+                title={isKg ? 'Clique para ajustar peso ou unidades' : undefined}
               >
-                {isKg ? formatProductWeight(cartItem.quantity) : `${cartItem.quantity} un`}
+                {isKg
+                  ? formatProductWeight(cartItem.quantity, {
+                      selectedUnits: cartItem.selectedUnits,
+                    })
+                  : `${cartItem.quantity} un`}
               </button>
 
               <button
@@ -204,7 +218,13 @@ export function ProductCard({
               style={{ backgroundColor: primaryColor }}
             >
               {isKg ? <Scale className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-              <span>{isKg ? 'Escolher Peso' : 'Adicionar'}</span>
+              <span>
+                {isKg
+                  ? unitEquiv.enabled
+                    ? 'Escolher Peso / Unid.'
+                    : 'Escolher Peso'
+                  : 'Adicionar'}
+              </span>
             </button>
           )}
         </div>

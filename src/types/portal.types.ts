@@ -13,6 +13,23 @@ export type PortalPaymentMethod = 'PIX' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'CASH'
 
 export type PortalCardStyle = 'modern' | 'compact' | 'editorial'
 
+export type PortalWeightDisplayMode = 'GRAMS_AND_KG' | 'KG_ONLY'
+
+export type PortalUnitEquivalenceScope = 'DISABLED' | 'POS_ONLY' | 'CATALOG_ONLY' | 'BOTH'
+
+export interface PortalStoreWeightConfig {
+  catalogWeightDisplayMode: PortalWeightDisplayMode
+  posWeightDisplayMode: PortalWeightDisplayMode
+  minWeightKg: number
+  weightStepKg: number
+  unitEquivalenceScope: PortalUnitEquivalenceScope
+}
+
+export interface PortalProductUnitEquivalenceMeta {
+  weight_kg?: number | null
+  allows_unit_equivalence?: boolean | null
+}
+
 export interface PortalWhatsAppTemplateItem {
   id: string
   name: string
@@ -45,6 +62,8 @@ export interface PortalStoreThemeConfig {
   whatsappOrderTemplates?: PortalWhatsAppTemplateItem[]
   pinnedWhatsappTemplateId?: string
   productPromotions?: Record<string, PortalProductPromoConfig>
+  weightConfig?: Partial<PortalStoreWeightConfig>
+  productUnitEquivalence?: Record<string, PortalProductUnitEquivalenceMeta>
 }
 
 export interface PortalStore {
@@ -83,6 +102,8 @@ export interface PortalProduct {
   barcode: string | null
   description: string | null
   unit: string
+  weight_kg?: number | null
+  allows_unit_equivalence?: boolean | null
   selling_price: number
   is_on_promotion?: boolean
   promotional_price?: number | null
@@ -117,6 +138,7 @@ export interface CouponValidationResult {
 export interface PortalCartItem {
   product: PortalProduct
   quantity: number
+  selectedUnits?: number | null
 }
 
 export interface PortalOrderTrackingItem {

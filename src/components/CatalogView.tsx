@@ -17,6 +17,7 @@ import type {
 } from '../types/portal.types'
 import {
   buildPortalOrderTrackingUrl,
+  canPortalProductSellByUnit,
   formatPortalWhatsAppOrderMessage,
   formatProductWeight,
   getPortalOrderHistory,
@@ -25,6 +26,7 @@ import {
   normalizeWhatsAppPhone,
   resolveEffectiveProductPrice,
   savePortalOrderHistory,
+  setActivePortalStoreWeightConfig,
 } from '../utils/portalFormatters'
 import { Header } from './Header'
 import { CategoryNav } from './CategoryNav'
@@ -90,6 +92,13 @@ export function CatalogView({
   const [isOrdersModalOpen, setIsOrdersModalOpen] = React.useState(false)
   const [weighedProduct, setWeighedProduct] = React.useState<PortalProduct | null>(null)
   const [weighedInitialKg, setWeighedInitialKg] = React.useState(0.25)
+  const [weighedInitialUnits, setWeighedInitialUnits] = React.useState<number | null>(null)
+  const [activeThemeConfig, setActiveThemeConfig] = React.useState(store.theme_config)
+
+  const portalWeightConfig = React.useMemo(
+    () => setActivePortalStoreWeightConfig(activeThemeConfig),
+    [activeThemeConfig]
+  )
 
   // Dados de checkout
   const [customerName, setCustomerName] = React.useState('')
@@ -139,14 +148,17 @@ export function CatalogView({
           supabasePortalApi.fetchStoreCategories(),
         ])
 
-        const themePromos =
-          freshStore?.theme_config?.productPromotions ||
-          store.theme_config?.productPromotions ||
-          null
+        const effectiveTheme = freshStore?.theme_config || store.theme_config || null
+        setActiveThemeConfig(effectiveTheme)
+        setActivePortalStoreWeightConfig(effectiveTheme)
+
+        const themePromos = effectiveTheme?.productPromotions || null
+        const themeUnitEquiv = effectiveTheme?.productUnitEquivalence || null
 
         const prodsRes = await supabasePortalApi.fetchCatalogProducts({
           pageSize: 500,
           themePromotions: themePromos,
+          themeUnitEquivalence: themeUnitEquiv,
         })
 
         setCategories(cats)
@@ -381,7 +393,12 @@ export function CatalogView({
   const handleAddProduct = (product: PortalProduct) => {
     if (isWeighedProduct(product)) {
       const existing = cart.find((c) => c.product.id === product.id)
-      setWeighedInitialKg(existing ? existing.quantity : 0.25)
+      const defaultStartKg =
+        portalWeightConfig.catalogWeightDisplayMode === 'KG_ONLY' ? 0.2 : 0.25
+      setWeighedInitialKg(
+        existing ? existing.quantity : Math.max(portalWeightConfig.minWeightKg, defaultStartKg)
+      )
+      setWeighedInitialUnits(existing?.selectedUnits ?? null)
       setWeighedProduct(product)
       return
     }
@@ -397,16 +414,25 @@ export function CatalogView({
     })
   }
 
-  const handleConfirmWeight = (weightInKg: number) => {
+  const handleConfirmWeight = (
+    weightInKg: number,
+    meta?: { selectedUnits?: number | null }
+  ) => {
     if (!weighedProduct) return
+    const nextUnits = meta?.selectedUnits ?? null
     setCart((prev) => {
       const existing = prev.find((c) => c.product.id === weighedProduct.id)
       if (existing) {
         return prev.map((c) =>
-          c.product.id === weighedProduct.id ? { ...c, quantity: weightInKg } : c
+          c.product.id === weighedProduct.id
+            ? { ...c, quantity: weightInKg, selectedUnits: nextUnits }
+            : c
         )
       }
-      return [...prev, { product: weighedProduct, quantity: weightInKg }]
+      return [
+        ...prev,
+        { product: weighedProduct, quantity: weightInKg, selectedUnits: nextUnits },
+      ]
     })
     setWeighedProduct(null)
   }
@@ -417,11 +443,29 @@ export function CatalogView({
         .map((item) => {
           if (item.product.id !== productId) return item
           const isKg = isWeighedProduct(item.product)
-          const step = isKg ? (delta > 0 ? 0.05 : -0.05) : delta
+          if (!isKg) {
+            return { ...item, quantity: item.quantity + delta }
+          }
+
+          const unitEquiv = canPortalProductSellByUnit(item.product, activeThemeConfig)
+          if (item.selectedUnits && item.selectedUnits > 0 && unitEquiv.enabled) {
+            const nextUnits = item.selectedUnits + (delta > 0 ? 1 : -1)
+            if (nextUnits <= 0) return { ...item, quantity: 0, selectedUnits: 0 }
+            const nextQty = Number((nextUnits * unitEquiv.avgUnitWeightKg).toFixed(3))
+            return { ...item, quantity: nextQty, selectedUnits: nextUnits }
+          }
+
+          const step =
+            delta > 0 ? portalWeightConfig.weightStepKg : -portalWeightConfig.weightStepKg
           const nextQty = Number((item.quantity + step).toFixed(3))
           return { ...item, quantity: nextQty }
         })
-        .filter((item) => item.quantity > 0.005)
+        .filter((item) => {
+          const isKg = isWeighedProduct(item.product)
+          return isKg
+            ? item.quantity >= Math.max(0.001, portalWeightConfig.minWeightKg - 0.0001)
+            : item.quantity >= 1
+        })
     )
   }
 
@@ -525,7 +569,7 @@ export function CatalogView({
             unitPrice: resolveEffectiveProductPrice(c.product).effectivePrice,
             isWeighed: isWeighedProduct(c.product),
             weightLabel: isWeighedProduct(c.product)
-              ? formatProductWeight(c.quantity)
+              ? formatProductWeight(c.quantity, { selectedUnits: c.selectedUnits })
               : undefined,
           })),
         })
@@ -787,6 +831,8 @@ export function CatalogView({
       <WeightSelectorModal
         product={weighedProduct}
         initialWeightKg={weighedInitialKg}
+        initialSelectedUnits={weighedInitialUnits}
+        themeConfig={activeThemeConfig}
         onClose={() => setWeighedProduct(null)}
         onConfirm={handleConfirmWeight}
       />

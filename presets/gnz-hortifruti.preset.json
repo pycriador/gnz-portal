@@ -15,7 +15,7 @@
     "showTrustBadges": true,
     "trustBadges": [
       "Estoque Validado em Tempo Real",
-      "Pesagem Justa por Grama/Quilo",
+      "Compra por Peso (KG) ou Unidade",
       "Rastreamento Ao Vivo do Pedido"
     ]
   }

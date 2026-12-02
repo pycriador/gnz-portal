@@ -28,6 +28,7 @@ import {
   formatProductWeight,
   getPortalStatusLabels,
   normalizeWhatsAppPhone,
+  setActivePortalStoreWeightConfig,
 } from '../utils/portalFormatters'
 import { usePwaInstall } from '../hooks/usePwaInstall'
 import { PwaInstallPrompt } from './PwaInstallPrompt'
@@ -51,6 +52,9 @@ export function OrderTrackingView({ orderId, onBackToCatalog }: OrderTrackingVie
       else setRefreshing(true)
       try {
         const res = await supabasePortalApi.fetchOrderTracking(orderId)
+        if (res?.store?.theme_config) {
+          setActivePortalStoreWeightConfig(res.store.theme_config)
+        }
         setOrder(res)
       } catch (err) {
         console.error('Erro ao consultar pedido:', err)

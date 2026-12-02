@@ -2,6 +2,7 @@ import * as React from 'react'
 import { supabasePortalApi, classifyPortalApiError } from './api/supabasePortalClient'
 import { portalConfig } from './config/portal.config'
 import type { PortalCredentialStatus, PortalStore } from './types/portal.types'
+import { setActivePortalStoreWeightConfig } from './utils/portalFormatters'
 import { CredentialErrorScreen } from './components/CredentialErrorScreen'
 import { CatalogView } from './components/CatalogView'
 import { OrderTrackingView } from './components/OrderTrackingView'
@@ -59,6 +60,7 @@ export function App() {
       }
 
       const storeProfile = await supabasePortalApi.fetchStoreProfile()
+      setActivePortalStoreWeightConfig(storeProfile.theme_config)
       setStore(storeProfile)
       setCredentialStatus(cred)
 

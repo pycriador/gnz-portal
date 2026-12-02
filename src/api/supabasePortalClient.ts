@@ -9,6 +9,7 @@ import type {
   PortalPaymentMethod,
   PortalProduct,
   PortalProductPromoConfig,
+  PortalProductUnitEquivalenceMeta,
   PortalStore,
 } from '../types/portal.types'
 
@@ -19,10 +20,10 @@ export type { CouponValidationResult }
  * Jamais projeta cost_price, min_stock ou max_stock para o navegador.
  */
 const PUBLIC_PRODUCT_COLUMNS =
-  'id, store_id, name, sku, barcode, description, unit, selling_price, is_on_promotion, promotional_price, promo_discount_percent, promo_has_expiration, promo_starts_at, promo_ends_at, promo_label, category_id, is_active, is_published_catalog'
+  'id, store_id, name, sku, barcode, description, unit, weight_kg, allows_unit_equivalence, selling_price, is_on_promotion, promotional_price, promo_discount_percent, promo_has_expiration, promo_starts_at, promo_ends_at, promo_label, category_id, is_active, is_published_catalog'
 
 const BASE_PUBLIC_PRODUCT_COLUMNS =
-  'id, store_id, name, sku, barcode, description, unit, selling_price, category_id, is_active, is_published_catalog'
+  'id, store_id, name, sku, barcode, description, unit, weight_kg, selling_price, category_id, is_active, is_published_catalog'
 
 function buildAccentRegex(term: string): string {
   const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -247,6 +248,7 @@ export const supabasePortalApi = {
     page?: number
     pageSize?: number
     themePromotions?: Record<string, PortalProductPromoConfig> | null
+    themeUnitEquivalence?: Record<string, PortalProductUnitEquivalenceMeta> | null
   }): Promise<{ data: PortalProduct[]; total: number }> {
     const {
       search,
@@ -256,6 +258,7 @@ export const supabasePortalApi = {
       page = 1,
       pageSize = 500,
       themePromotions,
+      themeUnitEquivalence,
     } = params
 
     const from = (page - 1) * pageSize
@@ -321,6 +324,21 @@ export const supabasePortalApi = {
       })
       const primary = images.find((img) => img.is_primary) || images[0]
       const themePromo = themePromotions?.[row.id]
+      const themeEquiv = themeUnitEquivalence?.[row.id]
+
+      const resolvedWeightKg =
+        row.weight_kg !== undefined && row.weight_kg !== null
+          ? Number(row.weight_kg)
+          : themeEquiv?.weight_kg !== undefined && themeEquiv?.weight_kg !== null
+          ? Number(themeEquiv.weight_kg)
+          : null
+
+      const resolvedAllowsEquiv =
+        typeof row.allows_unit_equivalence === 'boolean'
+          ? row.allows_unit_equivalence
+          : typeof themeEquiv?.allows_unit_equivalence === 'boolean'
+          ? themeEquiv.allows_unit_equivalence
+          : Boolean(resolvedWeightKg && resolvedWeightKg > 0)
 
       const isOnPromotion =
         row.is_on_promotion != null
@@ -354,6 +372,8 @@ export const supabasePortalApi = {
         barcode: row.barcode,
         description: row.description,
         unit: row.unit || 'UN',
+        weight_kg: resolvedWeightKg,
+        allows_unit_equivalence: resolvedAllowsEquiv,
         selling_price: Number(row.selling_price || 0),
         is_on_promotion: isOnPromotion || Boolean(themePromo?.is_on_promotion),
         promotional_price: promotionalPrice,

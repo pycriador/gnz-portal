@@ -2,8 +2,90 @@ import type {
   PortalOrderStatus,
   PortalProduct,
   PortalStoreThemeConfig,
+  PortalStoreWeightConfig,
   PortalStoredOrderHistoryItem,
+  PortalWeightDisplayMode,
 } from '../types/portal.types'
+
+let activePortalWeightConfig: PortalStoreWeightConfig = {
+  catalogWeightDisplayMode: 'KG_ONLY',
+  posWeightDisplayMode: 'KG_ONLY',
+  minWeightKg: 0.01,
+  weightStepKg: 0.05,
+  unitEquivalenceScope: 'BOTH',
+}
+
+export function resolvePortalStoreWeightConfig(
+  themeConfig?: PortalStoreThemeConfig | null
+): PortalStoreWeightConfig {
+  const raw = themeConfig?.weightConfig || {}
+  const catalogWeightDisplayMode: PortalWeightDisplayMode =
+    raw.catalogWeightDisplayMode === 'GRAMS_AND_KG' ? 'GRAMS_AND_KG' : 'KG_ONLY'
+  const posWeightDisplayMode: PortalWeightDisplayMode =
+    raw.posWeightDisplayMode === 'GRAMS_AND_KG' ? 'GRAMS_AND_KG' : 'KG_ONLY'
+  const minWeightKg =
+    typeof raw.minWeightKg === 'number' && raw.minWeightKg >= 0.001
+      ? Number(raw.minWeightKg.toFixed(3))
+      : 0.01
+  const weightStepKg =
+    typeof raw.weightStepKg === 'number' && raw.weightStepKg >= 0.001
+      ? Number(raw.weightStepKg.toFixed(3))
+      : 0.05
+  const unitEquivalenceScope =
+    raw.unitEquivalenceScope === 'DISABLED' ||
+    raw.unitEquivalenceScope === 'POS_ONLY' ||
+    raw.unitEquivalenceScope === 'CATALOG_ONLY' ||
+    raw.unitEquivalenceScope === 'BOTH'
+      ? raw.unitEquivalenceScope
+      : 'BOTH'
+
+  return {
+    catalogWeightDisplayMode,
+    posWeightDisplayMode,
+    minWeightKg,
+    weightStepKg,
+    unitEquivalenceScope,
+  }
+}
+
+export function setActivePortalStoreWeightConfig(
+  themeConfig?: PortalStoreThemeConfig | null
+): PortalStoreWeightConfig {
+  activePortalWeightConfig = resolvePortalStoreWeightConfig(themeConfig)
+  return activePortalWeightConfig
+}
+
+export function getActivePortalStoreWeightConfig(): PortalStoreWeightConfig {
+  return activePortalWeightConfig
+}
+
+export function formatKgDecimalPtBr(qtyInKg: number): string {
+  const numeric = Number.isFinite(qtyInKg) ? Math.max(0, qtyInKg) : 0
+  return numeric.toLocaleString('pt-BR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 3,
+  })
+}
+
+export function canPortalProductSellByUnit(
+  product?: Pick<PortalProduct, 'unit' | 'weight_kg' | 'allows_unit_equivalence'> | null,
+  themeConfig?: PortalStoreThemeConfig | null
+): { enabled: boolean; avgUnitWeightKg: number } {
+  if (!product || (product.unit || '').trim().toUpperCase() !== 'KG') {
+    return { enabled: false, avgUnitWeightKg: 0 }
+  }
+  const cfg = themeConfig
+    ? resolvePortalStoreWeightConfig(themeConfig)
+    : activePortalWeightConfig
+  if (cfg.unitEquivalenceScope !== 'BOTH' && cfg.unitEquivalenceScope !== 'CATALOG_ONLY') {
+    return { enabled: false, avgUnitWeightKg: 0 }
+  }
+  const avgKg = Number(product.weight_kg || 0)
+  if (!Number.isFinite(avgKg) || avgKg <= 0 || product.allows_unit_equivalence === false) {
+    return { enabled: false, avgUnitWeightKg: 0 }
+  }
+  return { enabled: true, avgUnitWeightKg: Number(avgKg.toFixed(3)) }
+}
 
 export const DEFAULT_PORTAL_STATUS_LABELS: Record<PortalOrderStatus, string> = {
   DRAFT: 'Rascunho',
@@ -126,16 +208,28 @@ export function isWeighedProduct(product: Pick<PortalProduct, 'unit'>): boolean 
   return (product.unit || '').trim().toUpperCase() === 'KG'
 }
 
-export function formatProductWeight(qtyInKg: number): string {
+export function formatProductWeight(
+  qtyInKg: number,
+  options?: { mode?: PortalWeightDisplayMode; selectedUnits?: number | null }
+): string {
   const numeric = Number(qtyInKg || 0)
-  if (numeric < 1) {
+  const effectiveMode = options?.mode || activePortalWeightConfig.catalogWeightDisplayMode
+  let base: string
+
+  if (effectiveMode === 'KG_ONLY') {
+    base = `${formatKgDecimalPtBr(numeric)} kg`
+  } else if (numeric < 1) {
     const grams = Math.round(numeric * 1000)
-    return `${grams}g`
+    base = `${grams}g`
+  } else {
+    base = `${formatKgDecimalPtBr(numeric)} kg`
   }
-  return `${numeric.toLocaleString('pt-BR', {
-    minimumFractionDigits: numeric % 1 === 0 ? 0 : 3,
-    maximumFractionDigits: 3,
-  })} kg`
+
+  if (options?.selectedUnits && options.selectedUnits > 0) {
+    return `${base} (${options.selectedUnits} un)`
+  }
+
+  return base
 }
 
 export function normalizeWhatsAppPhone(phone?: string | null): string {

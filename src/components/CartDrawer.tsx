@@ -202,12 +202,16 @@ export function CartDrawer({
                                 {isKg ? '/kg' : ''}
                               </span>
                               {' • '}
-                              {isKg ? formatProductWeight(item.quantity) : `${item.quantity} un`}
+                              {isKg
+                                ? formatProductWeight(item.quantity, {
+                                    selectedUnits: item.selectedUnits,
+                                  })
+                                : `${item.quantity} un`}
                             </>
                           ) : isKg ? (
-                            `${formatProductWeight(item.quantity)} × ${formatCurrency(
-                              effectivePrice
-                            )}/kg`
+                            `${formatProductWeight(item.quantity, {
+                              selectedUnits: item.selectedUnits,
+                            })} × ${formatCurrency(effectivePrice)}/kg`
                           ) : (
                             `${item.quantity} un × ${formatCurrency(effectivePrice)}`
                           )}
@@ -229,9 +233,13 @@ export function CartDrawer({
                             type="button"
                             onClick={() => isKg && onAddProduct(item.product)}
                             className="text-[11px] font-bold text-slate-800 dark:text-slate-200 px-1"
-                            title={isKg ? 'Ajustar peso' : undefined}
+                            title={isKg ? 'Ajustar peso ou unidades' : undefined}
                           >
-                            {isKg ? formatProductWeight(item.quantity) : item.quantity}
+                            {isKg
+                              ? formatProductWeight(item.quantity, {
+                                  selectedUnits: item.selectedUnits,
+                                })
+                              : item.quantity}
                           </button>
                           <button
                             type="button"

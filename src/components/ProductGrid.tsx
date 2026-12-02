@@ -106,7 +106,7 @@ export function ProductGrid({
             }`}
           >
             <Scale className="h-3.5 w-3.5" />
-            <span>Por Quilo (Kg)</span>
+            <span>Por Peso / Unid. (Kg)</span>
           </button>
 
           {/* Ordenação */}
