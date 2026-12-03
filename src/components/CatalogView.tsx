@@ -157,6 +157,7 @@ export function CatalogView({
 
         const prodsRes = await supabasePortalApi.fetchCatalogProducts({
           pageSize: 500,
+          themeConfig: effectiveTheme,
           themePromotions: themePromos,
           themeUnitEquivalence: themeUnitEquiv,
         })
@@ -391,6 +392,13 @@ export function CatalogView({
   }, [cart, customerPhone, store.id, appliedCoupon?.valid, appliedCoupon?.code])
 
   const handleAddProduct = (product: PortalProduct) => {
+    const isOutOfStock =
+      Boolean(product.is_out_of_stock) ||
+      (typeof product.available_quantity === 'number' && product.available_quantity <= 0)
+    if (isOutOfStock) {
+      return
+    }
+
     if (isWeighedProduct(product)) {
       const existing = cart.find((c) => c.product.id === product.id)
       const defaultStartKg =
@@ -406,6 +414,12 @@ export function CatalogView({
     setCart((prev) => {
       const existing = prev.find((c) => c.product.id === product.id)
       if (existing) {
+        if (
+          typeof product.available_quantity === 'number' &&
+          existing.quantity + 1 > product.available_quantity
+        ) {
+          return prev
+        }
         return prev.map((c) =>
           c.product.id === product.id ? { ...c, quantity: c.quantity + 1 } : c
         )
@@ -442,9 +456,17 @@ export function CatalogView({
       prev
         .map((item) => {
           if (item.product.id !== productId) return item
+          const maxAvail =
+            typeof item.product.available_quantity === 'number'
+              ? item.product.available_quantity
+              : null
           const isKg = isWeighedProduct(item.product)
           if (!isKg) {
-            return { ...item, quantity: item.quantity + delta }
+            const nextVal = item.quantity + delta
+            if (delta > 0 && maxAvail !== null && nextVal > maxAvail) {
+              return item
+            }
+            return { ...item, quantity: nextVal }
           }
 
           const unitEquiv = canPortalProductSellByUnit(item.product, activeThemeConfig)
@@ -452,12 +474,18 @@ export function CatalogView({
             const nextUnits = item.selectedUnits + (delta > 0 ? 1 : -1)
             if (nextUnits <= 0) return { ...item, quantity: 0, selectedUnits: 0 }
             const nextQty = Number((nextUnits * unitEquiv.avgUnitWeightKg).toFixed(3))
+            if (delta > 0 && maxAvail !== null && nextQty > maxAvail) {
+              return item
+            }
             return { ...item, quantity: nextQty, selectedUnits: nextUnits }
           }
 
           const step =
             delta > 0 ? portalWeightConfig.weightStepKg : -portalWeightConfig.weightStepKg
           const nextQty = Number((item.quantity + step).toFixed(3))
+          if (delta > 0 && maxAvail !== null && nextQty > maxAvail) {
+            return item
+          }
           return { ...item, quantity: nextQty }
         })
         .filter((item) => {
@@ -502,6 +530,20 @@ export function CatalogView({
   const handleCheckoutSubmit = async (alsoSendWhatsApp: boolean) => {
     if (cart.length === 0 || submitting) return
     setCheckoutError(null)
+
+    const outOfStockItems = cart.filter(
+      (c) =>
+        Boolean(c.product.is_out_of_stock) ||
+        (typeof c.product.available_quantity === 'number' && c.product.available_quantity <= 0)
+    )
+    if (outOfStockItems.length > 0) {
+      setCheckoutError(
+        `Remova os itens sem estoque antes de enviar o pedido: ${outOfStockItems
+          .map((i) => i.product.name)
+          .join(', ')}.`
+      )
+      return
+    }
 
     if (!customerName.trim()) {
       setCheckoutError('Informe seu nome para identificarmos o pedido.')

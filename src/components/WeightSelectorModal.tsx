@@ -143,6 +143,21 @@ export function WeightSelectorModal({
       )
       return
     }
+    if (
+      typeof product.available_quantity === 'number' &&
+      product.available_quantity >= 0 &&
+      rawWeightKg > product.available_quantity
+    ) {
+      setErrorMsg(
+        product.available_quantity <= 0
+          ? 'Este produto está sem estoque no momento.'
+          : `Quantidade acima do estoque disponível (${formatProductWeight(
+              product.available_quantity,
+              { mode: displayMode }
+            )}).`
+      )
+      return
+    }
     onConfirm(rawWeightKg, {
       selectedUnits: activeTab === 'units' && unitEquiv.enabled ? parsedUnits : null,
     })

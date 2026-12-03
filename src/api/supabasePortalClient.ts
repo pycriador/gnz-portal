@@ -11,6 +11,7 @@ import type {
   PortalProductPromoConfig,
   PortalProductUnitEquivalenceMeta,
   PortalStore,
+  PortalStoreThemeConfig,
 } from '../types/portal.types'
 
 export type { CouponValidationResult }
@@ -20,7 +21,7 @@ export type { CouponValidationResult }
  * Jamais projeta cost_price, min_stock ou max_stock para o navegador.
  */
 const PUBLIC_PRODUCT_COLUMNS =
-  'id, store_id, name, sku, barcode, description, unit, weight_kg, allows_unit_equivalence, selling_price, is_on_promotion, promotional_price, promo_discount_percent, promo_has_expiration, promo_starts_at, promo_ends_at, promo_label, category_id, is_active, is_published_catalog'
+  'id, store_id, name, sku, barcode, description, unit, weight_kg, allows_unit_equivalence, out_of_stock_behavior, selling_price, is_on_promotion, promotional_price, promo_discount_percent, promo_has_expiration, promo_starts_at, promo_ends_at, promo_label, category_id, is_active, is_published_catalog'
 
 const BASE_PUBLIC_PRODUCT_COLUMNS =
   'id, store_id, name, sku, barcode, description, unit, weight_kg, selling_price, category_id, is_active, is_published_catalog'
@@ -247,6 +248,7 @@ export const supabasePortalApi = {
     maxPrice?: number
     page?: number
     pageSize?: number
+    themeConfig?: PortalStoreThemeConfig | null
     themePromotions?: Record<string, PortalProductPromoConfig> | null
     themeUnitEquivalence?: Record<string, PortalProductUnitEquivalenceMeta> | null
   }): Promise<{ data: PortalProduct[]; total: number }> {
@@ -257,74 +259,52 @@ export const supabasePortalApi = {
       maxPrice,
       page = 1,
       pageSize = 500,
+      themeConfig,
       themePromotions,
       themeUnitEquivalence,
     } = params
 
-    const from = (page - 1) * pageSize
-    const to = from + pageSize - 1
+    const storeShowInCatalog =
+      typeof themeConfig?.outOfStockConfig?.showInCatalog === 'boolean'
+        ? themeConfig.outOfStockConfig.showInCatalog
+        : Boolean(themeConfig?.showStockBadge)
 
-    const runProductQuery = (columns: string) => {
-      let q = portalSupabase
-        .from('products')
-        .select(
-          `
-          ${columns},
-          categories ( id, name ),
-          product_images ( id, public_url, is_primary, display_order )
-        `,
-          { count: 'exact' }
-        )
-        .eq('store_id', portalConfig.storeId)
-        .eq('is_active', true)
-        .eq('is_published_catalog', true)
-        .is('deleted_at', null)
+    const effectiveThemePromos = themePromotions || themeConfig?.productPromotions || null
+    const effectiveThemeEquiv = themeUnitEquivalence || themeConfig?.productUnitEquivalence || null
+    const fallbackOosMap = themeConfig?.productOutOfStockOverrides || {}
 
-      if (search && search.trim()) {
-        const cleanTerm = search.trim().replace(/[%,()]/g, ' ')
-        if (cleanTerm) {
-          const pattern = buildAccentRegex(cleanTerm)
-          q = q.or(`name.imatch.${pattern},sku.imatch.${pattern},barcode.imatch.${pattern}`)
-        }
-      }
-
-      if (categoryId) {
-        q = q.eq('category_id', categoryId)
-      }
-      if (typeof minPrice === 'number' && !Number.isNaN(minPrice)) {
-        q = q.gte('selling_price', minPrice)
-      }
-      if (typeof maxPrice === 'number' && !Number.isNaN(maxPrice)) {
-        q = q.lte('selling_price', maxPrice)
-      }
-
-      return q
-        .order('name', { ascending: true })
-        .order('id', { ascending: true })
-        .range(from, to)
-    }
-
-    let { data, count, error } = await runProductQuery(PUBLIC_PRODUCT_COLUMNS)
-
-    // Fallback transparente caso a migration das colunas promocionais ainda não tenha sido aplicada no banco
-    if (error && (error.code === '42703' || String(error.message || '').includes('does not exist'))) {
-      const fallbackRes = await runProductQuery(BASE_PUBLIC_PRODUCT_COLUMNS)
-      data = fallbackRes.data
-      count = fallbackRes.count
-      error = fallbackRes.error
-    }
-
-    if (error) throw error
-
-    const mapped: PortalProduct[] = (data || []).map((row: any) => {
+    const mapPortalProductRow = (
+      row: any,
+      availOverride?: number
+    ): PortalProduct => {
       const images = ((row.product_images || []) as any[]).sort((a, b) => {
         if (a.is_primary && !b.is_primary) return -1
         if (!a.is_primary && b.is_primary) return 1
         return (a.display_order || 0) - (b.display_order || 0)
       })
       const primary = images.find((img) => img.is_primary) || images[0]
-      const themePromo = themePromotions?.[row.id]
-      const themeEquiv = themeUnitEquivalence?.[row.id]
+      const themePromo = effectiveThemePromos?.[row.id]
+      const themeEquiv = effectiveThemeEquiv?.[row.id]
+      const resolvedOos =
+        row.out_of_stock_behavior === 'SHOW' || row.out_of_stock_behavior === 'HIDE'
+          ? row.out_of_stock_behavior
+          : fallbackOosMap[row.id] || 'INHERIT'
+
+      const avail =
+        typeof availOverride === 'number'
+          ? availOverride
+          : row.available_quantity != null
+          ? Number(row.available_quantity)
+          : row.stock_quantity != null
+          ? Number(row.stock_quantity)
+          : undefined
+
+      const isOutOfStock =
+        typeof row.is_out_of_stock === 'boolean'
+          ? row.is_out_of_stock
+          : typeof avail === 'number'
+          ? avail <= 0
+          : false
 
       const resolvedWeightKg =
         row.weight_kg !== undefined && row.weight_kg !== null
@@ -374,6 +354,9 @@ export const supabasePortalApi = {
         unit: row.unit || 'UN',
         weight_kg: resolvedWeightKg,
         allows_unit_equivalence: resolvedAllowsEquiv,
+        out_of_stock_behavior: resolvedOos,
+        available_quantity: avail,
+        is_out_of_stock: isOutOfStock,
         selling_price: Number(row.selling_price || 0),
         is_on_promotion: isOnPromotion || Boolean(themePromo?.is_on_promotion),
         promotional_price: promotionalPrice,
@@ -383,17 +366,133 @@ export const supabasePortalApi = {
         promo_ends_at: row.promo_ends_at || themePromo?.promo_ends_at || null,
         promo_label: row.promo_label || themePromo?.promo_label || null,
         category_id: row.category_id,
-        category_name: row.categories?.name || undefined,
+        category_name: row.category_name || row.categories?.name || undefined,
         is_active: Boolean(row.is_active),
         is_published_catalog: Boolean(row.is_published_catalog),
         primary_image_url: primary?.public_url || null,
         images,
       }
-    })
+    }
 
+    // 1. Tenta via RPC segura com paginação exata (Migration 39)
+    const { data: rpcRes, error: rpcErr } = await portalSupabase.rpc(
+      'list_public_catalog_products',
+      {
+        p_store_id: portalConfig.storeId,
+        p_search: search?.trim() || null,
+        p_category_id: categoryId || null,
+        p_min_price: typeof minPrice === 'number' && !Number.isNaN(minPrice) ? minPrice : null,
+        p_max_price: typeof maxPrice === 'number' && !Number.isNaN(maxPrice) ? maxPrice : null,
+        p_only_kg: false,
+        p_sort_by: 'name',
+        p_sort_order: 'asc',
+        p_page: page,
+        p_page_size: pageSize,
+        p_store_show_override: storeShowInCatalog,
+      }
+    )
+
+    if (!rpcErr && rpcRes && typeof rpcRes === 'object') {
+      const payload = rpcRes as { items?: any[]; total?: number }
+      const rawItems = Array.isArray(payload.items) ? payload.items : []
+      const mappedRpc = rawItems.map((r) => mapPortalProductRow(r))
+      return {
+        data: mappedRpc,
+        total: Number(payload.total ?? mappedRpc.length),
+      }
+    }
+
+    // 2. Fallback resiliente via PostgREST + stock_balances (autorizado pelo token HBAC products:read)
+    const runProductQuery = (columns: string) => {
+      let q = portalSupabase
+        .from('products')
+        .select(
+          `
+          ${columns},
+          categories ( id, name ),
+          product_images ( id, public_url, is_primary, display_order )
+        `,
+          { count: 'exact' }
+        )
+        .eq('store_id', portalConfig.storeId)
+        .eq('is_active', true)
+        .eq('is_published_catalog', true)
+        .is('deleted_at', null)
+
+      if (search && search.trim()) {
+        const cleanTerm = search.trim().replace(/[%,()]/g, ' ')
+        if (cleanTerm) {
+          const pattern = buildAccentRegex(cleanTerm)
+          q = q.or(`name.imatch.${pattern},sku.imatch.${pattern},barcode.imatch.${pattern}`)
+        }
+      }
+
+      if (categoryId) {
+        q = q.eq('category_id', categoryId)
+      }
+      if (typeof minPrice === 'number' && !Number.isNaN(minPrice)) {
+        q = q.gte('selling_price', minPrice)
+      }
+      if (typeof maxPrice === 'number' && !Number.isNaN(maxPrice)) {
+        q = q.lte('selling_price', maxPrice)
+      }
+
+      return q
+        .order('name', { ascending: true })
+        .order('id', { ascending: true })
+        .limit(500)
+    }
+
+    let { data, error } = await runProductQuery(PUBLIC_PRODUCT_COLUMNS)
+
+    if (
+      error &&
+      (error.code === '42703' ||
+        String(error.message || '').includes('does not exist') ||
+        String(error.message || '').includes('out_of_stock_behavior'))
+    ) {
+      const fallbackRes = await runProductQuery(BASE_PUBLIC_PRODUCT_COLUMNS)
+      data = fallbackRes.data
+      error = fallbackRes.error
+    }
+
+    if (error) throw error
+
+    const rows = data || []
+    const stockMap = new Map<string, number>()
+    let hasBalances = false
+    if (rows.length > 0) {
+      const ids = rows.map((r: any) => r.id)
+      const { data: balRows, error: balErr } = await portalSupabase
+        .from('stock_balances')
+        .select('product_id, quantity, available_quantity')
+        .eq('store_id', portalConfig.storeId)
+        .in('product_id', ids)
+      if (!balErr && Array.isArray(balRows) && balRows.length > 0) {
+        hasBalances = true
+        for (const b of balRows) {
+          stockMap.set(b.product_id, Number(b.available_quantity ?? b.quantity ?? 0))
+        }
+      }
+    }
+
+    const mappedAll: PortalProduct[] = rows.map((row: any) =>
+      mapPortalProductRow(row, hasBalances ? (stockMap.get(row.id) ?? 0) : undefined)
+    )
+
+    const filtered = hasBalances
+      ? mappedAll.filter((p) => {
+          if (!p.is_out_of_stock) return true
+          if (p.out_of_stock_behavior === 'SHOW') return true
+          if (p.out_of_stock_behavior === 'HIDE') return false
+          return storeShowInCatalog
+        })
+      : mappedAll
+
+    const from = (page - 1) * pageSize
     return {
-      data: mapped,
-      total: count || 0,
+      data: filtered.slice(from, from + pageSize),
+      total: filtered.length,
     }
   },
 
@@ -533,6 +632,18 @@ export const supabasePortalApi = {
           event: '*',
           schema: 'public',
           table: 'products',
+          filter: `store_id=eq.${portalConfig.storeId}`,
+        },
+        () => {
+          onCatalogUpdated()
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'stock_balances',
           filter: `store_id=eq.${portalConfig.storeId}`,
         },
         () => {

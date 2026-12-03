@@ -49,6 +49,13 @@ export interface PortalProductPromoConfig {
   promo_label?: string | null
 }
 
+export type PortalOutOfStockBehavior = 'INHERIT' | 'SHOW' | 'HIDE'
+
+export interface PortalStoreOutOfStockConfig {
+  showInCatalog: boolean
+  showInPos?: boolean
+}
+
 export interface PortalStoreThemeConfig {
   catalogTheme?: string
   primaryColor?: string
@@ -57,6 +64,9 @@ export interface PortalStoreThemeConfig {
   subtitle?: string
   catalogGridCols?: 3 | 4
   catalogPageSize?: number
+  showStockBadge?: boolean
+  outOfStockConfig?: Partial<PortalStoreOutOfStockConfig>
+  productOutOfStockOverrides?: Record<string, PortalOutOfStockBehavior>
   orderStatusAliases?: Partial<Record<PortalOrderStatus, string>>
   whatsappOrderMessage?: string
   whatsappOrderTemplates?: PortalWhatsAppTemplateItem[]
@@ -104,6 +114,9 @@ export interface PortalProduct {
   unit: string
   weight_kg?: number | null
   allows_unit_equivalence?: boolean | null
+  out_of_stock_behavior?: PortalOutOfStockBehavior
+  available_quantity?: number
+  is_out_of_stock?: boolean
   selling_price: number
   is_on_promotion?: boolean
   promotional_price?: number | null

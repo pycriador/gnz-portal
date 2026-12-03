@@ -75,7 +75,7 @@ O layout segue abordagem **mobile-first** com breakpoints Tailwind (`sm: 640px`,
 - **Desktop (`md+`):**
   - As vitrines da home mudam automaticamente para **carrossel horizontal** (`md:flex md:overflow-x-auto md:snap-x md:snap-mandatory`) com botões laterais de navegação (`scrollBy({ behavior: 'smooth' })`).
   - A grade filtrada (`ProductGrid`) escala progressivamente: `2` colunas (mobile) → `3` (`sm`) → `4` (`md`) → `5` (`lg`) → `6` (`xl`).
-- **Card de Produto (`src/components/ProductCard.tsx`):** usa `h-full min-w-0` para alinhar alturas na mesma linha, padding compacto no mobile (`p-2.5 sm:p-4`), truncamento seguro de badges para evitar sobreposição entre categoria e selo `Kg`, e stepper inline para ajuste rápido de quantidade/peso.
+- **Card de Produto (`src/components/ProductCard.tsx`):** usa `h-full min-w-0` para alinhar alturas na mesma linha, padding compacto no mobile (`p-2.5 sm:p-4`), truncamento seguro de badges para evitar sobreposição entre categoria e selo `Kg`, stepper inline para ajuste rápido de quantidade/peso e suporte configurável a **"Sem estoque"** (respeitando `stores.theme_config.outOfStockConfig.showInCatalog` da loja e a regra individual `products.out_of_stock_behavior` `'INHERIT' | 'SHOW' | 'HIDE'` em tempo real via `stock_balances` / RPC `list_public_catalog_products`).
 
 ### 3. Cabeçalho, Busca e Carrinho
 - **Cabeçalho (`src/components/Header.tsx`):** `sticky top-0` com `backdrop-blur-md`; busca central ampla no desktop (`hidden md:block`) e campo de busca dedicado abaixo da barra principal no mobile (`block md:hidden`).

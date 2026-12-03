@@ -1,5 +1,6 @@
 import * as React from 'react'
 import {
+  AlertTriangle,
   CheckCircle2,
   Loader2,
   MessageCircle,
@@ -184,6 +185,14 @@ export function CartDrawer({
                           <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
                             {item.product.name}
                           </p>
+                          {(item.product.is_out_of_stock ||
+                            (typeof item.product.available_quantity === 'number' &&
+                              item.product.available_quantity <= 0)) && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-black bg-red-600 text-white shrink-0">
+                              <AlertTriangle className="h-2.5 w-2.5" />
+                              Sem estoque
+                            </span>
+                          )}
                           {isPromoActive && (
                             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-black bg-red-600 text-white shrink-0">
                               <Tag className="h-2.5 w-2.5" />

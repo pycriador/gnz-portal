@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Clock, Minus, Package, Plus, Scale, Tag } from 'lucide-react'
+import { AlertTriangle, Clock, Minus, Package, Plus, Scale, Tag } from 'lucide-react'
 import type { PortalCartItem, PortalProduct } from '../types/portal.types'
 import {
   canPortalProductSellByUnit,
@@ -26,6 +26,9 @@ export function ProductCard({
   primaryColor,
 }: ProductCardProps) {
   const isKg = isWeighedProduct(product)
+  const isOutOfStock =
+    Boolean(product.is_out_of_stock) ||
+    (typeof product.available_quantity === 'number' && product.available_quantity <= 0)
   const unitEquiv = canPortalProductSellByUnit(product)
   const inCart = Boolean(cartItem)
   const {
@@ -38,14 +41,22 @@ export function ProductCard({
   } = resolveEffectiveProductPrice(product)
 
   return (
-    <article className="group h-full min-w-0 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-2xs hover:shadow-lg hover:border-brand-primary/40 dark:hover:border-brand-light/40 transition-all duration-200 flex flex-col justify-between">
+    <article
+      className={`group h-full min-w-0 rounded-2xl border overflow-hidden shadow-2xs transition-all duration-200 flex flex-col justify-between ${
+        isOutOfStock
+          ? 'border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-slate-900/95'
+          : 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:shadow-lg hover:border-brand-primary/40 dark:hover:border-brand-light/40'
+      }`}
+    >
       {/* 1. Imagem e Badges */}
       <div className="relative aspect-square bg-slate-50 dark:bg-slate-800/60 overflow-hidden flex items-center justify-center p-2 sm:p-3">
         {product.primary_image_url ? (
           <img
             src={product.primary_image_url}
             alt={product.name}
-            className="w-full h-full object-contain group-hover:scale-108 transition-transform duration-300"
+            className={`w-full h-full object-contain transition-transform duration-300 ${
+              isOutOfStock ? 'opacity-55 grayscale-[35%]' : 'group-hover:scale-108'
+            }`}
             loading="lazy"
           />
         ) : (
@@ -86,12 +97,20 @@ export function ProductCard({
           </span>
         )}
 
-        {/* Data limite da promoção na base da imagem */}
-        {isPromoActive && promoEndsAt && (
-          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-slate-900/85 text-amber-300 backdrop-blur-xs">
-            <Clock className="h-2.5 w-2.5" />
-            <span>Até {formatPromoShortDate(promoEndsAt)}</span>
+        {/* Selo Sem Estoque ou Data limite da promoção na base da imagem */}
+        {isOutOfStock ? (
+          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[10px] font-black bg-red-600 text-white shadow-sm">
+            <AlertTriangle className="h-3 w-3" />
+            <span>Sem estoque</span>
           </span>
+        ) : (
+          isPromoActive &&
+          promoEndsAt && (
+            <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-slate-900/85 text-amber-300 backdrop-blur-xs">
+              <Clock className="h-2.5 w-2.5" />
+              <span>Até {formatPromoShortDate(promoEndsAt)}</span>
+            </span>
+          )
         )}
       </div>
 
@@ -176,7 +195,16 @@ export function ProductCard({
           )}
 
           {/* Stepper Inline: controle diretamente no card */}
-          {inCart && cartItem ? (
+          {isOutOfStock ? (
+            <button
+              type="button"
+              disabled
+              className="w-full inline-flex items-center justify-center gap-1.5 py-2 sm:py-2.5 px-3 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/30 text-[11px] sm:text-xs font-extrabold cursor-not-allowed whitespace-nowrap"
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              <span>Sem estoque</span>
+            </button>
+          ) : inCart && cartItem ? (
             <div className="flex items-center justify-between gap-1 rounded-xl bg-brand-primary/10 dark:bg-brand-primary/20 border border-brand-primary/30 p-1">
               <button
                 type="button"
